@@ -63,6 +63,12 @@ pub struct ListState {
     offset: usize,
     selected: usize,
     max_entries: usize,
+    /// Where the rows were drawn, inside the block.
+    #[cfg_attr(not(feature = "a11y"), allow(dead_code))]
+    area: Rect,
+    /// Whether the first row is on top.
+    #[cfg_attr(not(feature = "a11y"), allow(dead_code))]
+    inverted: bool,
 }
 
 impl ListState {
@@ -76,6 +82,27 @@ impl ListState {
 
     pub fn offset(&self) -> usize {
         self.offset
+    }
+
+    /// Where the entry at `index` was drawn, if it was.
+    #[cfg(feature = "a11y")]
+    pub fn row(&self, index: usize) -> Option<Rect> {
+        let line = u16::try_from(index.checked_sub(self.offset)?).ok()?;
+        if index >= self.offset + self.max_entries || line >= self.area.height {
+            return None;
+        }
+        let y = if self.inverted {
+            self.area.top() + line
+        } else {
+            self.area.bottom() - line - 1
+        };
+        Some(Rect::new(self.area.x, y, self.area.width, 1))
+    }
+
+    /// Where the rows were drawn.
+    #[cfg(feature = "a11y")]
+    pub fn area(&self) -> Rect {
+        self.area
     }
 
     pub fn select(&mut self, index: usize) {
@@ -93,6 +120,8 @@ impl StatefulWidget for HistoryList<'_> {
             inner_area
         });
 
+        state.area = list_area;
+        state.inverted = self.inverted;
         if list_area.width < 1 || list_area.height < 1 {
             return;
         }

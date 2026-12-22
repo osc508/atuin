@@ -321,6 +321,7 @@ dependencies = [
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
+ "osc508",
  "parking_lot",
  "portable-pty",
  "proptest",
@@ -965,7 +966,7 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_json",
- "signal-hook",
+ "signal-hook 0.3.18",
  "skrifa",
  "thiserror 2.0.21",
  "tracing",
@@ -1853,20 +1854,16 @@ checksum = "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17"
 [[package]]
 name = "crossterm"
 version = "0.29.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d8b9f2e4c67f833b660cdb0a3523065869fb35570177239812ed4c905aeff87b"
 dependencies = [
  "bitflags 2.13.2",
  "crossterm_winapi",
- "derive_more",
- "document-features",
  "filedescriptor",
  "futures-core",
  "mio",
  "parking_lot",
  "rustix 1.1.6",
  "serde",
- "signal-hook",
+ "signal-hook 0.4.6",
  "signal-hook-mio",
  "winapi",
 ]
@@ -4862,6 +4859,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "osc508"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "outref"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6706,14 +6713,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "signal-hook-mio"
-version = "0.2.5"
+name = "signal-hook"
+version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b75a19a7a740b25bc7944bdee6172368f988763b744e3d4dfe753f6b4ece40cc"
+checksum = "49f7447afd772ca79ad17ae0a3972a6b0df0cb4b80990fd82707593e9e012a74"
+dependencies = [
+ "libc",
+ "signal-hook-registry",
+]
+
+[[package]]
+name = "signal-hook-mio"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3c965b71730d01c671d7a7f6b2c4f5729acc8fba1acb65a36576f9181076dfa"
 dependencies = [
  "libc",
  "mio",
- "signal-hook",
+ "signal-hook 0.4.6",
 ]
 
 [[package]]
@@ -7243,7 +7260,7 @@ dependencies = [
  "bitflags 2.13.2",
  "parking_lot",
  "rustix 1.1.6",
- "signal-hook",
+ "signal-hook 0.3.18",
  "windows-sys 0.61.2",
 ]
 
@@ -7320,7 +7337,7 @@ dependencies = [
  "pest_derive",
  "phf 0.11.3",
  "sha2 0.10.9",
- "signal-hook",
+ "signal-hook 0.3.18",
  "siphasher",
  "terminfo",
  "termios",
