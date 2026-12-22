@@ -1,8 +1,9 @@
 //! Screen reader support for interactive search, through [OSC 508](https://osc508.github.io).
 //!
-//! When the terminal supports it, every frame is also published as an accessibility tree whose
-//! semantic focus follows atuin's own selection. The terminal forwards a screen reader's actions
-//! back here. Focusing a result selects it, and clicking a result accepts it like Enter does.
+//! When the terminal supports it, every frame is also published as an accessibility tree. Its focus
+//! is the search field, so that a screen reader echoes what's typed there, and the field names the
+//! selected result as its active descendant. The terminal forwards a screen reader's actions back
+//! here. Focusing a result selects it, and clicking a result accepts it like Enter does.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -10,7 +11,7 @@ use std::fmt::Write as _;
 use atuin_client::history::History;
 use atuin_client::settings::{FilterMode, SearchMode, Settings};
 use jiff::{SignedDuration, Timestamp};
-use osc508::{Action, ActionName, Client, Element, Live, Region, Role, Tree};
+use osc508::{Action, ActionName, Client, Element, Live, Region, Role, Selection, Tree};
 use ratatui::crossterm::event::Sequence;
 use ratatui::layout::Rect;
 
@@ -20,6 +21,8 @@ use super::State;
 
 /// The search field's key.
 const SEARCH: &str = "search";
+/// The key of the list of results.
+const RESULTS: &str = "results";
 
 /// What a screen reader asked for, applied by the interactive loop on its own thread.
 #[derive(Debug, PartialEq, Eq)]
@@ -77,15 +80,22 @@ impl A11y {
         }
         let now = (app.now)();
         let (region, place) = place(self.inline, app);
-        let label = format!(
-            "Search history, filter: {}, mode: {}",
+        let description = format!(
+            "filter: {}, mode: {}",
             filter_name(app.search.filter_mode),
             search_mode_name(app.search_mode()),
         );
-        let search = Element {
-            role: Role::Textbox,
-            label: Some(label),
+        let caret = app.search.input.substring().chars().count();
+        let mut search = Element {
+            role: Role::Combobox,
+            label: Some("Search history".to_string()),
+            description: Some(description),
             value: Some(app.search.input.as_str().to_string()),
+            selection: Some(Selection {
+                anchor: caret,
+                focus: caret,
+            }),
+            expanded: Some(app.tab_index == 0),
             actions: vec![ActionName::SetValue],
             bounds: app.drawn.input.and_then(place),
             ..Element::new(SEARCH)
@@ -118,10 +128,11 @@ impl A11y {
             });
             let list = Element {
                 bounds: place(app.results_state.area()),
-                ..list_box("results", "Results", options.collect())
+                ..list_box(RESULTS, "Results", options.collect())
             };
-            let focus = results.get(selected).map_or_else(|| SEARCH.to_string(), result_key);
-            (list, focus)
+            search.controls = vec![RESULTS.to_string()];
+            search.active_descendant = results.get(selected).map(result_key);
+            (list, SEARCH.to_string())
         } else {
             inspector(app, results, stats, inspecting, now)
         };
