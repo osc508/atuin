@@ -194,6 +194,9 @@ pub struct State {
     messages: Vec<Message>,
     /// Where the last frame put things, for screen readers.
     drawn: Drawn,
+    /// Whether the user has gone to a result, and not back to the search input, for screen readers.
+    #[cfg_attr(not(feature = "a11y"), allow(dead_code))]
+    at_result: bool,
 }
 
 /// Where the last frame put the parts that a screen reader can be on.
@@ -305,6 +308,7 @@ impl State {
         for i in input.chars() {
             self.search.input.insert(i);
         }
+        self.at_result = false;
         InputAction::Continue
     }
 
@@ -489,6 +493,7 @@ impl State {
         } else {
             // No action matched. In insert-capable modes, insert the character.
             if self.is_insert_mode() && !single.ctrl && !single.alt {
+                self.at_result = false;
                 match single.code {
                     KeyCodeValue::Char(c) => {
                         self.search.input.insert(c);
@@ -593,6 +598,10 @@ impl State {
                 }
                 _ => {}
             }
+        }
+
+        if let Some(at_result) = action.goes_to_result() {
+            self.at_result = at_result;
         }
 
         match action {
@@ -2092,6 +2101,7 @@ pub async fn history(
         },
         current_cursor: None,
         drawn: Drawn::default(),
+        at_result: false,
         now: if settings.prefers_reduced_motion {
             let now = Timestamp::now();
             Box::new(move || now)
@@ -2302,6 +2312,7 @@ pub async fn history(
         for request in a11y.requests() {
             match request {
                 a11y::Request::Select(index) if index < results.len() => {
+                    app.at_result = true;
                     if index != app.results_state.selected() {
                         app.inspecting_state.reset();
                         app.results_state.select(index);
@@ -2315,6 +2326,7 @@ pub async fn history(
                 a11y::Request::SetQuery(query) => {
                     app.search.input = Cursor::from(query);
                     app.search.input.end();
+                    app.at_result = false;
                 }
                 a11y::Request::Select(_) | a11y::Request::Accept(_) => {}
             }
@@ -2325,6 +2337,8 @@ pub async fn history(
             || initial_search_mode != app.search_mode()
             || initial_custom_context != app.search.custom_context
         {
+            // There are other results now, and the user hasn't gone to one of them yet.
+            app.at_result = false;
             results = app.query_results(&mut db, settings).await?;
         }
 
@@ -2592,6 +2606,7 @@ mod tests {
             prefix: false,
             current_cursor: None,
             drawn: super::Drawn::default(),
+            at_result: false,
             tab_index: 0,
             pending_vim_key: None,
             original_input_empty: false,

@@ -2,7 +2,9 @@
 //!
 //! When the terminal supports it, every frame is also published as an accessibility tree. Its focus
 //! is the search field, so that a screen reader echoes what's typed there, and the field names the
-//! selected result as its active descendant. The terminal forwards a screen reader's actions back
+//! selected result as its active descendant. When the user goes to a result, the focus goes along
+//! until they are back at the field, because VoiceOver only leaves a result when the focus does. The
+//! terminal forwards a screen reader's actions back
 //! here. Focusing a result selects it, and clicking a result accepts it like Enter does.
 
 use std::collections::HashMap;
@@ -131,8 +133,14 @@ impl A11y {
                 ..list_box(RESULTS, "Results", options.collect())
             };
             search.controls = vec![RESULTS.to_string()];
-            search.active_descendant = results.get(selected).map(result_key);
-            (list, SEARCH.to_string())
+            let selected = results.get(selected).map(result_key);
+            match selected {
+                Some(selected) if app.at_result => (list, selected),
+                selected => {
+                    search.active_descendant = selected;
+                    (list, SEARCH.to_string())
+                }
+            }
         } else {
             inspector(app, results, stats, inspecting, now)
         };
