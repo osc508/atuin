@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use atuin_client::history::History;
 use atuin_client::settings::{FilterMode, SearchMode, Settings};
 use jiff::{SignedDuration, Timestamp};
-use osc508::{Action, ActionName, Client, Element, Live, Region, Role, Selection, Tree};
+use osc508::{Action, ActionName, Bounds, Client, Element, Live, Region, Role, Selection, Tree};
 use ratatui::crossterm::event::Sequence;
 use ratatui::layout::Rect;
 
@@ -167,7 +167,7 @@ impl A11y {
 /// The region that the last frame was drawn in, and how to turn a rectangle of the screen into
 /// bounds in it, which gives `None` where it can't. `inline` is whether search draws below the
 /// prompt rather than on the whole screen.
-fn place(inline: bool, app: &State) -> (Option<Region>, impl Fn(Rect) -> Option<[u16; 4]> + Copy) {
+fn place(inline: bool, app: &State) -> (Option<Region>, impl Fn(Rect) -> Option<Bounds> + Copy) {
     let area = app.drawn.area;
     let (region, top) = if inline {
         // Bounds are relative to the region's top row, which the terminal finds from the
@@ -185,7 +185,12 @@ fn place(inline: bool, app: &State) -> (Option<Region>, impl Fn(Rect) -> Option<
     let place = move |rect: Rect| {
         let top = top?;
         let rect = rect.intersection(area);
-        (!rect.is_empty()).then(|| [rect.x, rect.y - top, rect.width, rect.height])
+        (!rect.is_empty()).then(|| Bounds {
+            col: rect.x,
+            row: rect.y - top,
+            cols: rect.width,
+            rows: rect.height,
+        })
     };
     (region, place)
 }
