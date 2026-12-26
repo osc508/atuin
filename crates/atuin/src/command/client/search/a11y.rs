@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use atuin_client::history::History;
+use atuin_client::history::{History, HistoryImported};
 use atuin_client::settings::{FilterMode, SearchMode, Settings};
 use jiff::{SignedDuration, Timestamp};
 use osc508::{Action, ActionName, Bounds, Client, Element, Live, Region, Role, Selection, Tree};
@@ -321,18 +321,21 @@ fn count(len: usize) -> String {
 }
 
 /// A result as one sentence, e.g. "cargo build, 2 minutes ago, took 3 seconds, in ~/box, exit 0".
+///
+/// What isn't known is left out, because hearing "unknown" on every row is slow. Imported history
+/// has no directory or exit code, and often a duration of 0.
 fn describe(entry: &History, now: Timestamp) -> String {
     let mut text = entry.command.trim().to_string();
     let _ = write!(text, ", {}", ago(now.duration_since(entry.timestamp)));
-    if entry.duration >= 0 {
+    if entry.duration > 0 {
         let _ = write!(text, ", took {}", amount(SignedDuration::from_nanos(entry.duration)));
     }
-    if !entry.cwd.is_empty() {
+    if !entry.cwd.is_empty() && entry.cwd != HistoryImported::UNKNOWN_CWD {
         let _ = write!(text, ", in {}", home_relative(&entry.cwd));
     }
     match entry.exit {
         0 => text.push_str(", exit 0"),
-        n if n < 0 => text.push_str(", exit unknown"),
+        n if n < 0 => {}
         n => {
             let _ = write!(text, ", failed, exit {n}");
         }
@@ -429,6 +432,29 @@ mod tests {
     #[case(SignedDuration::from_secs(60), "1 minute ago")]
     fn recent_ages_do_not_count_seconds(#[case] elapsed: SignedDuration, #[case] spoken: &str) {
         assert_eq!(ago(elapsed), spoken);
+    }
+
+    #[rstest]
+    #[case::imported(-1, 0, "unknown", "")]
+    #[case::never_timed(-1, -1, "unknown", "")]
+    #[case::recorded(0, 2_000_000_000, "/srv", ", took 2 seconds, in /srv, exit 0")]
+    #[case::failed(2, 2_000_000_000, "/srv", ", took 2 seconds, in /srv, failed, exit 2")]
+    fn only_known_details_are_spoken(
+        #[case] exit: i64,
+        #[case] duration: i64,
+        #[case] cwd: &str,
+        #[case] details: &str,
+    ) {
+        let entry: History = HistoryImported::builder()
+            .timestamp(Timestamp::from_second(1_800_000_000).unwrap())
+            .command("ls")
+            .cwd(cwd)
+            .exit(exit)
+            .duration(duration)
+            .build()
+            .into();
+        let now = Timestamp::from_second(1_800_000_030).unwrap();
+        assert_eq!(describe(&entry, now), format!("ls, less than a minute ago{details}"));
     }
 
     #[rstest]
