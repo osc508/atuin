@@ -716,6 +716,12 @@ Alternatively, set env var NO_MOTION
 prefers_reduced_motion = false
 ```
 
+### Screen readers
+
+Atuin can describe interactive search to screen readers in terminals that support
+[OSC 508](https://osc508.github.io). This is an experimental feature, and it isn't in the release
+builds. To try it, build Atuin with `--features a11y`.
+
 ## search
 
 ### `filters`

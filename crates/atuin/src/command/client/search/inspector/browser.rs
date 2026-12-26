@@ -160,6 +160,22 @@ impl Browser {
         }
     }
 
+    /// The loaded runs as spoken sentences, for screen readers.
+    #[cfg(feature = "a11y")]
+    pub fn spoken_runs<'a>(
+        &'a self,
+        context: impl Fn(&str) -> String + 'a,
+    ) -> impl Iterator<Item = String> + 'a {
+        self.entries.iter().map(move |run| {
+            let exit = if run.failed {
+                format!("failed, exit {}", run.exit)
+            } else {
+                format!("exit {}", run.exit)
+            };
+            format!("{}, {}, took {}, {exit}", context(&run.context), run.timestamp, run.duration)
+        })
+    }
+
     pub fn scroll_output_page(&mut self, next: bool, half: bool) {
         let amount = if half {
             self.output_page_size / 2
@@ -380,7 +396,7 @@ impl Browser {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Styles {
     base: Style,
     muted: Style,
@@ -514,6 +530,16 @@ fn command_text(history: &History, highlight: bool, theme: &Theme) -> Text<'stat
 
 pub fn input_guide(view: View, width: u16, theme: &Theme, bindings: &Bindings) -> Line<'static> {
     guide(view, width, Styles::new(theme), bindings)
+}
+
+/// The input guide as plain text, for screen readers.
+#[cfg(feature = "a11y")]
+pub fn spoken_guide(view: View, bindings: &Bindings) -> String {
+    let line = guide(view, u16::MAX, Styles::default(), bindings);
+    line.spans
+        .iter()
+        .map(|span| span.content.replace(['<', '>'], "").replace('↑', "up").replace('↓', "down"))
+        .collect()
 }
 
 fn guide(view: View, width: u16, styles: Styles, bindings: &Bindings) -> Line<'static> {

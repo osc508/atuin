@@ -75,6 +75,8 @@ default = [
     "octavo",
     "wrapped-gfx",
 ]
+# Exposes interactive search to screen readers in terminals that support OSC 508. It needs Unix.
+a11y = ["client", "dep:osc508", "crossterm/unknown-sequences"]
 client = ["atuin-client"]
 sync = ["atuin-client/sync"]
 daemon = ["dep:async-stream", "atuin-client/daemon", "atuin-daemon", "dep:tokio-util"]
@@ -191,6 +193,7 @@ norm = { workspace = true }
 opentelemetry = { workspace = true, optional = true }
 opentelemetry-otlp = { workspace = true, optional = true }
 opentelemetry_sdk = { workspace = true, optional = true }
+osc508 = { path = "../../../rust", optional = true }
 parking_lot = { workspace = true }
 rand = { workspace = true }
 ratatui = { workspace = true }

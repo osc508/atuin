@@ -257,6 +257,8 @@ impl fmt::Display for SingleKey {
                 MediaKeyCode::RaiseVolume => write!(f, "raisevolume"),
                 MediaKeyCode::MuteVolume => write!(f, "mutevolume"),
                 MediaKeyCode::Reverse => write!(f, "reverse"),
+                // crossterm 0.30 may add media keys.
+                _ => write!(f, "{m:?}"),
             },
         }
     }

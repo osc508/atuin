@@ -281,6 +281,10 @@ debug-assertions = true
 # git URL because git-sourced patches break crates.io publishing. Drop this
 # once the change is upstreamed and released.
 axoasset = { path = "vendor/axoasset" }
+# The `a11y` feature needs crossterm to pass on the escape sequences that it doesn't know. This
+# checkout adds an `unknown-sequences` feature for that to crossterm's unreleased master. Drop this
+# once the change is upstreamed and released.
+crossterm = { path = "../crossterm-osc508" }
 
 [workspace.lints.clippy]
 as_ptr_cast_mut = "warn"
