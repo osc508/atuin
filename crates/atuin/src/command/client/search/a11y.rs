@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use atuin_client::history::{History, HistoryImported};
 use atuin_client::settings::{FilterMode, SearchMode, Settings};
 use jiff::{SignedDuration, Timestamp};
-use osc508::{Action, ActionName, Bounds, Client, Element, Live, Region, Role, Selection, Tree};
+use osc508::{Action, ActionKind, ActionName, Bounds, Client, Element, Live, Region, Role, Selection, Tree};
 use ratatui::crossterm::event::Sequence;
 use ratatui::layout::Rect;
 
@@ -89,7 +89,6 @@ impl A11y {
         );
         let caret = app.search.input.substring().chars().count();
         let mut search = Element {
-            role: Role::Combobox,
             label: Some("Search history".to_string()),
             description: Some(description),
             value: Some(app.search.input.as_str().to_string()),
@@ -100,13 +99,12 @@ impl A11y {
             expanded: Some(app.tab_index == 0),
             actions: vec![ActionName::SetValue],
             bounds: app.drawn.input.and_then(place),
-            ..Element::new(SEARCH)
+            ..Element::new(Role::Combobox, SEARCH)
         };
         let count = Element {
-            role: Role::Status,
             label: Some(count(results.len())),
             live: Some(Live::Polite),
-            ..Element::new("count")
+            ..Element::new(Role::Status, "count")
         };
 
         self.results.clear();
@@ -147,11 +145,10 @@ impl A11y {
 
         let tree = Tree {
             root: Element {
-                role: Role::Group,
                 label: Some("Atuin history search".to_string()),
                 children: vec![text("help", help(app, settings)), search, count, content],
                 bounds: place(app.drawn.area),
-                ..Element::new("atuin")
+                ..Element::new(Role::Group, "atuin")
             },
             focus,
             region,
@@ -198,10 +195,10 @@ fn place(inline: bool, app: &State) -> (Option<Region>, impl Fn(Rect) -> Option<
 /// What an action on the last published tree asks for. `results` says where each result in that
 /// tree is. `None` for an action on something that's no longer there.
 fn request(action: Action, results: &HashMap<String, usize>) -> Option<Request> {
-    match action.name {
-        ActionName::SetValue if action.key == SEARCH => action.value.map(Request::SetQuery),
-        ActionName::Focus => results.get(&action.key).copied().map(Request::Select),
-        ActionName::Click => results.get(&action.key).copied().map(Request::Accept),
+    match action.kind {
+        ActionKind::SetValue(query) if action.key == SEARCH => Some(Request::SetQuery(query)),
+        ActionKind::Focus => results.get(&action.key).copied().map(Request::Select),
+        ActionKind::Click => results.get(&action.key).copied().map(Request::Accept),
         _ => None,
     }
 }
@@ -212,30 +209,27 @@ fn result_key(entry: &History) -> String {
 
 fn text(key: impl Into<String>, label: impl Into<String>) -> Element {
     Element {
-        role: Role::Text,
         label: Some(label.into()),
-        ..Element::new(key)
+        ..Element::new(Role::Text, key)
     }
 }
 
 fn list_box(key: &str, label: &str, children: Vec<Element>) -> Element {
     Element {
-        role: Role::Listbox,
         label: Some(label.to_string()),
         children,
-        ..Element::new(key)
+        ..Element::new(Role::Listbox, key)
     }
 }
 
 /// An option at `index` in a list of `size`, which may not all be on screen.
 fn option(key: String, label: String, index: usize, size: usize, selected: bool) -> Element {
     Element {
-        role: Role::Option,
         label: Some(label),
         selected: Some(selected),
         pos: Some(index + 1),
         size: Some(size),
-        ..Element::new(key)
+        ..Element::new(Role::Option, key)
     }
 }
 
@@ -291,10 +285,9 @@ fn inspector(
         children.push(text("empty", "Nothing to inspect"));
     }
     let inspector = Element {
-        role: Role::Group,
         label: Some(format!("Inspector, {view}")),
         children,
-        ..Element::new("inspector")
+        ..Element::new(Role::Group, "inspector")
     };
     (inspector, focus)
 }
@@ -409,21 +402,18 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case("result a", ActionName::Click, None, Some(Request::Accept(3)))]
-    #[case("result a", ActionName::Focus, None, Some(Request::Select(3)))]
-    #[case("result gone", ActionName::Click, None, None)]
-    #[case(SEARCH, ActionName::SetValue, Some("git"), Some(Request::SetQuery("git".to_string())))]
-    #[case(SEARCH, ActionName::SetValue, None, None)]
+    #[case("result a", ActionKind::Click, Some(Request::Accept(3)))]
+    #[case("result a", ActionKind::Focus, Some(Request::Select(3)))]
+    #[case("result gone", ActionKind::Click, None)]
+    #[case(SEARCH, ActionKind::SetValue("git".to_string()), Some(Request::SetQuery("git".to_string())))]
+    #[case("result a", ActionKind::SetValue("git".to_string()), None)]
     fn actions_become_requests(
         #[case] key: &str,
-        #[case] name: ActionName,
-        #[case] value: Option<&str>,
+        #[case] kind: ActionKind,
         #[case] expected: Option<Request>,
     ) {
         let results = HashMap::from([("result a".to_string(), 3)]);
-        let mut action = Action::new(key, name);
-        action.value = value.map(ToString::to_string);
-        assert_eq!(request(action, &results), expected);
+        assert_eq!(request(Action::new(key, kind), &results), expected);
     }
 
     #[rstest]
