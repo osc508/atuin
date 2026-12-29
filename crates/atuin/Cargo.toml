@@ -193,7 +193,7 @@ norm = { workspace = true }
 opentelemetry = { workspace = true, optional = true }
 opentelemetry-otlp = { workspace = true, optional = true }
 opentelemetry_sdk = { workspace = true, optional = true }
-osc508 = { path = "../../../rust", optional = true }
+osc508 = { version = "0.4.0", optional = true }
 parking_lot = { workspace = true }
 rand = { workspace = true }
 ratatui = { workspace = true }

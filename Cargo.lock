@@ -1854,6 +1854,7 @@ checksum = "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17"
 [[package]]
 name = "crossterm"
 version = "0.29.0"
+source = "git+https://github.com/osc508/crossterm?branch=osc508#7519803989dc25056ec589e2738ef98b7af685df"
 dependencies = [
  "bitflags 2.13.2",
  "crossterm_winapi",
@@ -4861,6 +4862,8 @@ dependencies = [
 [[package]]
 name = "osc508"
 version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fa75386bfc952ce03126a047269265e3705270f43ea9feb38224dc3005ce16d9"
 dependencies = [
  "base64 0.22.1",
  "crossterm_winapi",
