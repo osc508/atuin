@@ -82,6 +82,46 @@ pub enum Action {
 }
 
 impl Action {
+    /// Whether the action takes the user to a result (`true`) or to the search input (`false`), even
+    /// if there's nowhere left to go there. `None` if it leaves them where they are.
+    pub const fn goes_to_result(&self) -> Option<bool> {
+        match self {
+            Self::SelectNext
+            | Self::SelectPrevious
+            | Self::ScrollHalfPageUp
+            | Self::ScrollHalfPageDown
+            | Self::ScrollPageUp
+            | Self::ScrollPageDown
+            | Self::ScrollToTop
+            | Self::ScrollToBottom
+            | Self::ScrollToScreenTop
+            | Self::ScrollToScreenMiddle
+            | Self::ScrollToScreenBottom => Some(true),
+            Self::CursorLeft
+            | Self::CursorRight
+            | Self::CursorWordLeft
+            | Self::CursorWordRight
+            | Self::CursorWordEnd
+            | Self::CursorStart
+            | Self::CursorEnd
+            | Self::DeleteCharBefore
+            | Self::DeleteCharAfter
+            | Self::DeleteWordBefore
+            | Self::DeleteWordAfter
+            | Self::DeleteToWordBoundary
+            | Self::ClearLine
+            | Self::ClearToStart
+            | Self::ClearToEnd
+            | Self::VimEnterInsert
+            | Self::VimEnterInsertAfter
+            | Self::VimEnterInsertAtStart
+            | Self::VimEnterInsertAtEnd
+            | Self::VimSearchInsert
+            | Self::VimChangeToEnd => Some(false),
+            _ => None,
+        }
+    }
+
     /// Convert from a kebab-case string.
     pub fn from_str(s: &str) -> Result<Self, String> {
         // Handle accept-N and return-selection-N patterns

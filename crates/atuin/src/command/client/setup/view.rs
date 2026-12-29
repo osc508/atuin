@@ -1023,6 +1023,8 @@ impl Choose {
             | MouseEventKind::Moved
             | MouseEventKind::ScrollLeft
             | MouseEventKind::ScrollRight => return,
+            // crossterm 0.30 may add kinds of mouse event.
+            _ => return,
         };
         self.scrolled = Some(scroll.top());
     }
@@ -2461,12 +2463,7 @@ mod tests {
         const SIZE: Size = Size::new(80, 8);
         let mut choose = Choose::new(&found, &preset(&found));
         for &(kind, row) in used {
-            let event = MouseEvent {
-                kind,
-                column: 79,
-                row,
-                modifiers: KeyModifiers::NONE,
-            };
+            let event = MouseEvent::new(kind, 79, row, KeyModifiers::NONE);
             choose.mouse(event, &found, SIZE);
         }
         let shows = |choose: &Choose, text| {

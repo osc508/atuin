@@ -145,6 +145,14 @@ impl From<HistoryStats> for Stats {
     }
 }
 
+impl Stats {
+    /// The headline metrics as label and value pairs.
+    #[cfg(feature = "a11y")]
+    pub fn metrics(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.metrics.iter().map(|(label, value)| (label.trim_end_matches('¹'), value.as_str()))
+    }
+}
+
 /// Aggregate-only: occurrence metadata and command context belong in Runs.
 pub fn draw(f: &mut Frame<'_>, area: Rect, stats: &Stats, theme: &Theme) {
     let styles = Styles {

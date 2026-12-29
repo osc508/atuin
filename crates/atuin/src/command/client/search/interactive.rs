@@ -52,6 +52,10 @@ use crate::command::client::search::history_list::HistoryHighlighter;
 use crate::command::client::search::keybindings::KeymapSet;
 use crate::command::client::theme::{Meaning, Theme};
 
+#[cfg(feature = "a11y")]
+#[path = "a11y.rs"]
+mod a11y;
+
 const TAB_TITLES: [&str; 2] = ["Search", "Inspect"];
 
 /// Tells the shell integration to execute the returned line instead of inserting it.
@@ -188,6 +192,23 @@ pub struct State {
     now: Box<dyn Fn() -> Timestamp + Send>,
     /// Messages for the user, shown with the warnings until the next key.
     messages: Vec<Message>,
+    /// Where the last frame put things, for screen readers.
+    drawn: Drawn,
+    /// Whether the user has gone to a result, and not back to the search input, for screen readers.
+    #[cfg_attr(not(feature = "a11y"), allow(dead_code))]
+    at_result: bool,
+}
+
+/// Where the last frame put the parts that a screen reader can be on.
+#[cfg_attr(not(feature = "a11y"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Drawn {
+    /// All of the frame.
+    pub area: Rect,
+    /// The search input, if it was drawn.
+    pub input: Option<Rect>,
+    /// Where the cursor was left, if it was shown.
+    pub cursor: Option<(u16, u16)>,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -287,6 +308,7 @@ impl State {
         for i in input.chars() {
             self.search.input.insert(i);
         }
+        self.at_result = false;
         InputAction::Continue
     }
 
@@ -471,6 +493,7 @@ impl State {
         } else {
             // No action matched. In insert-capable modes, insert the character.
             if self.is_insert_mode() && !single.ctrl && !single.alt {
+                self.at_result = false;
                 match single.code {
                     KeyCodeValue::Char(c) => {
                         self.search.input.insert(c);
@@ -575,6 +598,10 @@ impl State {
                 }
                 _ => {}
             }
+        }
+
+        if let Some(at_result) = action.goes_to_result() {
+            self.at_result = at_result;
         }
 
         match action {
@@ -977,6 +1004,10 @@ impl State {
         popup_mode: bool,
     ) {
         let area = f.area();
+        self.drawn = Drawn {
+            area,
+            ..Drawn::default()
+        };
         if popup_mode {
             f.render_widget(Clear, area);
         }
@@ -1263,7 +1294,7 @@ impl State {
                 .sum::<u16>()
                 + u16::conv(" > ".len());
             let min_prefix_width = u16::conv("[ SRCH: FULLTXT ] ".len());
-            self.draw_preview(
+            let cursor = self.draw_preview(
                 f,
                 style,
                 input_chunk,
@@ -1272,9 +1303,12 @@ impl State {
                 preview,
                 std::cmp::max(prefix_width, min_prefix_width),
             );
+            self.drawn.input = Some(input_chunk);
+            self.drawn.cursor = Some(cursor);
         }
     }
 
+    /// Draws the input and the preview, and returns where the cursor was left.
     #[allow(clippy::too_many_arguments)]
     fn draw_preview(
         &self,
@@ -1285,7 +1319,7 @@ impl State {
         preview_chunk: Rect,
         preview: Paragraph,
         prefix_width: u16,
-    ) {
+    ) -> (u16, u16) {
         let input = self.build_input(style, prefix_width);
         f.render_widget(input, input_chunk);
 
@@ -1297,11 +1331,13 @@ impl State {
             Compactness::Full => 1,
             _ => 0,
         };
-        f.set_cursor_position((
+        let cursor = (
             // Put cursor past the end of the input text
             input_chunk.x + u16::conv(extra_width) + prefix_width + cursor_offset,
             input_chunk.y + cursor_offset,
-        ));
+        );
+        f.set_cursor_position(cursor);
+        cursor
     }
 
     fn build_title(&self, settings: &Settings, theme: &Theme) -> Line<'static> {
@@ -1954,6 +1990,8 @@ pub async fn history(
     let popup_mode = saved_screen.is_some();
 
     let stdout = Stdout::new(inline_height > 0, settings.no_mouse)?;
+    #[cfg(feature = "a11y")]
+    let mut a11y = a11y::A11y::new(inline_height > 0);
 
     // In popup mode, clear the popup region on the physical terminal before
     // ratatui takes over. Ratatui's diff-based rendering compares against an
@@ -1977,15 +2015,18 @@ pub async fn history(
     }
 
     let backend = CrosstermBackend::new(stdout);
-    let mut terminal = Terminal::with_options(backend, TerminalOptions {
-        viewport: if popup_mode {
-            Viewport::Fixed(popup_rect)
-        } else if inline_height > 0 {
-            Viewport::Inline(inline_height)
-        } else {
-            Viewport::Fullscreen
+    let mut terminal = Terminal::with_options(
+        backend,
+        TerminalOptions {
+            viewport: if popup_mode {
+                Viewport::Fixed(popup_rect)
+            } else if inline_height > 0 {
+                Viewport::Inline(inline_height)
+            } else {
+                Viewport::Fullscreen
+            },
         },
-    })?;
+    )?;
 
     let original_query = query.join(" ");
 
@@ -2059,6 +2100,8 @@ pub async fn history(
             value => value,
         },
         current_cursor: None,
+        drawn: Drawn::default(),
+        at_result: false,
         now: if settings.prefers_reduced_motion {
             let now = Timestamp::now();
             Box::new(move || now)
@@ -2109,6 +2152,8 @@ pub async fn history(
         terminal.draw(|f| {
             app.draw(f, &results, stats.as_ref(), inspecting.as_ref(), settings, theme, popup_mode);
         })?;
+        #[cfg(feature = "a11y")]
+        a11y.publish(&app, &results, stats.as_ref(), inspecting.as_ref(), settings);
 
         if let Some(whats_new) = &mut app.whats_new
             && let Some(write) = whats_new.record_if_drawn(settings)
@@ -2128,6 +2173,10 @@ pub async fn history(
                 if event_ready?? {
                     loop {
                         let event = event::read()?;
+                        #[cfg(feature = "a11y")]
+                        if let Event::Sequence(sequence) = &event {
+                            a11y.hear(sequence);
+                        }
                         had_input |= whats_new::dismisses(&event);
                         match app.handle_input(settings, &event) {
                             InputAction::Continue => {},
@@ -2258,11 +2307,38 @@ pub async fn history(
             }
         }
 
+        // Apply screen reader requests like the keys that they stand for.
+        #[cfg(feature = "a11y")]
+        for request in a11y.requests() {
+            match request {
+                a11y::Request::Select(index) if index < results.len() => {
+                    app.at_result = true;
+                    if index != app.results_state.selected() {
+                        app.inspecting_state.reset();
+                        app.results_state.select(index);
+                    }
+                }
+                a11y::Request::Accept(index) if index < results.len() => {
+                    app.accept = settings.enter_accept;
+                    accept = app.accept;
+                    break 'render InputAction::Accept(index);
+                }
+                a11y::Request::SetQuery(query) => {
+                    app.search.input = Cursor::from(query);
+                    app.search.input.end();
+                    app.at_result = false;
+                }
+                a11y::Request::Select(_) | a11y::Request::Accept(_) => {}
+            }
+        }
+
         if initial_input != app.search.input.as_str()
             || initial_filter_mode != app.search.filter_mode
             || initial_search_mode != app.search_mode()
             || initial_custom_context != app.search.custom_context
         {
+            // There are other results now, and the user hasn't gone to one of them yet.
+            app.at_result = false;
             results = app.query_results(&mut db, settings).await?;
         }
 
@@ -2319,6 +2395,10 @@ pub async fn history(
             None
         };
     };
+
+    // End the accessibility session before leaving the screen that it describes.
+    #[cfg(feature = "a11y")]
+    drop(a11y);
 
     // The runtime stops when search returns, so finish saving the notes as seen first.
     if let Some(write) = seen_write {
@@ -2525,6 +2605,8 @@ mod tests {
             keymap_mode,
             prefix: false,
             current_cursor: None,
+            drawn: super::Drawn::default(),
+            at_result: false,
             tab_index: 0,
             pending_vim_key: None,
             original_input_empty: false,
@@ -3556,9 +3638,10 @@ mod tests {
             ("down", "has-results && !list-at-end", Action::SelectNext),
             ("up", "!list-at-start", Action::SelectPrevious),
         ] {
-            state.keymaps.inspector.bind_conditional(KeyInput::parse(key).unwrap(), vec![
-                KeyRule::when(ConditionExpr::parse(condition).unwrap(), action),
-            ]);
+            state.keymaps.inspector.bind_conditional(
+                KeyInput::parse(key).unwrap(),
+                vec![KeyRule::when(ConditionExpr::parse(condition).unwrap(), action)],
+            );
         }
         refresh_inspector(&mut state, &db, &settings).await;
         for (key, indices) in [
@@ -3600,12 +3683,7 @@ mod tests {
         for (kind, expected) in
             [(MouseEventKind::ScrollDown, entries[0].id), (MouseEventKind::ScrollUp, entries[1].id)]
         {
-            let event = Event::Mouse(MouseEvent {
-                kind,
-                column: 5,
-                row: 10,
-                modifiers: KeyModifiers::NONE,
-            });
+            let event = Event::Mouse(MouseEvent::new(kind, 5, 10, KeyModifiers::NONE));
             assert!(matches!(state.handle_input(&settings, &event), InputAction::Redraw));
             refresh_inspector(&mut state, &db, &settings).await;
             let expected = if matches!(view, InspectorView::Output | InspectorView::Stats) {
