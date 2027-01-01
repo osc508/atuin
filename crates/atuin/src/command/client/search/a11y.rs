@@ -92,10 +92,7 @@ impl A11y {
             label: Some("Search history".to_string()),
             description: Some(description),
             value: Some(app.search.input.as_str().to_string()),
-            selection: Some(Selection {
-                anchor: caret,
-                focus: caret,
-            }),
+            selection: Some(Selection::caret(caret)),
             expanded: Some(app.tab_index == 0),
             actions: vec![ActionName::SetValue],
             bounds: app.drawn.input.and_then(place),
@@ -130,15 +127,9 @@ impl A11y {
                 bounds: place(app.results_state.area()),
                 ..list_box(RESULTS, "Results", options.collect())
             };
-            search.controls = vec![RESULTS.to_string()];
             let selected = results.get(selected).map(result_key);
-            match selected {
-                Some(selected) if app.at_result => (list, selected),
-                selected => {
-                    search.active_descendant = selected;
-                    (list, SEARCH.to_string())
-                }
-            }
+            let focus = search.connect_list(Some(&list), selected.as_deref(), app.at_result);
+            (list, focus)
         } else {
             inspector(app, results, stats, inspecting, now)
         };
