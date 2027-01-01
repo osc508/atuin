@@ -2328,6 +2328,19 @@ pub async fn history(
                     app.search.input.end();
                     app.at_result = false;
                 }
+                a11y::Request::SetCaret(caret) => {
+                    app.search.input.start();
+                    for _ in 0..caret {
+                        app.search.input.right();
+                    }
+                    app.at_result = false;
+                }
+                a11y::Request::ScrollOutput(down) => {
+                    app.inspecting_state.browser.scroll_output_page(down, false);
+                }
+                a11y::Request::SelectTab(tab) => {
+                    app.tab_index = tab.min(TAB_TITLES.len() - 1);
+                }
                 a11y::Request::Select(_) | a11y::Request::Accept(_) => {}
             }
         }

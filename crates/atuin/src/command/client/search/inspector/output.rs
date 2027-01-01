@@ -60,6 +60,15 @@ impl Capture {
         }
     }
 
+    /// The rows as they were last drawn.
+    #[cfg(feature = "a11y")]
+    pub fn drawn(&self) -> &[Line<'static>] {
+        match &self.ready {
+            Some(Ok((output, _))) => &output.rows,
+            _ => &[],
+        }
+    }
+
     #[cfg(test)]
     pub fn from_text(text: &str, status: &str) -> Self {
         Self {

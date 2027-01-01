@@ -176,6 +176,20 @@ impl Browser {
         })
     }
 
+    /// The part of the output that is on screen and where it is, such as "lines 1 to 20 of 300".
+    #[cfg(feature = "a11y")]
+    pub fn spoken_output(&self) -> (String, Option<String>) {
+        let rows = self.output.drawn();
+        if rows.is_empty() {
+            return (self.output.status().to_owned(), None);
+        }
+        let end = (self.output_scroll + self.output_page_size).min(rows.len());
+        let first = self.output_scroll.min(end);
+        let text: Vec<_> = rows[first..end].iter().map(ToString::to_string).collect();
+        let place = format!("lines {} to {end} of {}", first + 1, rows.len());
+        (text.join("\n"), (self.output_max_scroll > 0).then_some(place))
+    }
+
     pub fn scroll_output_page(&mut self, next: bool, half: bool) {
         let amount = if half {
             self.output_page_size / 2

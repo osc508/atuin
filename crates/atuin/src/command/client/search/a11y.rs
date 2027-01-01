@@ -19,12 +19,16 @@ use ratatui::layout::Rect;
 
 use super::super::inspector::Stats as InspectorStats;
 use super::super::inspector::browser::{View as InspectorView, spoken_guide};
-use super::State;
+use super::{State, TAB_TITLES};
 
 /// The search field's key.
 const SEARCH: &str = "search";
 /// The key of the list of results.
 const RESULTS: &str = "results";
+/// The key of the captured output in the inspector.
+const OUTPUT: &str = "output";
+/// What the keys of the tabs start with, before the tab's index.
+const TAB: &str = "tab ";
 
 /// What a screen reader asked for, applied by the interactive loop on its own thread.
 #[derive(Debug, PartialEq, Eq)]
@@ -35,6 +39,12 @@ pub enum Request {
     Accept(usize),
     /// Replace the search query.
     SetQuery(String),
+    /// Move the caret in the search query to this character.
+    SetCaret(usize),
+    /// Scroll the output in the inspector, down or up.
+    ScrollOutput(bool),
+    /// Show this tab, search or the inspector.
+    SelectTab(usize),
 }
 
 pub struct A11y {
@@ -94,7 +104,7 @@ impl A11y {
             value: Some(app.search.input.as_str().to_string()),
             selection: Some(Selection::caret(caret)),
             expanded: Some(app.tab_index == 0),
-            actions: vec![ActionName::SetValue],
+            actions: vec![ActionName::SetValue, ActionName::SetSelection],
             bounds: app.drawn.input.and_then(place),
             ..Element::new(Role::Combobox, SEARCH)
         };
@@ -137,7 +147,7 @@ impl A11y {
         let tree = Tree {
             root: Element {
                 label: Some("Atuin history search".to_string()),
-                children: vec![text("help", help(app, settings)), search, count, content],
+                children: vec![text("help", help(app, settings)), tabs(app), search, count, content],
                 bounds: place(app.drawn.area),
                 ..Element::new(Role::Group, "atuin")
             },
@@ -188,6 +198,14 @@ fn place(inline: bool, app: &State) -> (Option<Region>, impl Fn(Rect) -> Option<
 fn request(action: Action, results: &HashMap<String, usize>) -> Option<Request> {
     match action.kind {
         ActionKind::SetValue(query) if action.key == SEARCH => Some(Request::SetQuery(query)),
+        ActionKind::SetSelection(selection) if action.key == SEARCH => {
+            Some(Request::SetCaret(selection.focus))
+        }
+        ActionKind::ScrollUp if action.key == OUTPUT => Some(Request::ScrollOutput(false)),
+        ActionKind::ScrollDown if action.key == OUTPUT => Some(Request::ScrollOutput(true)),
+        ActionKind::Click if action.key.starts_with(TAB) => {
+            action.key[TAB.len()..].parse().ok().map(Request::SelectTab)
+        }
         ActionKind::Focus => results.get(&action.key).copied().map(Request::Select),
         ActionKind::Click => results.get(&action.key).copied().map(Request::Accept),
         _ => None,
@@ -210,6 +228,22 @@ fn list_box(key: &str, label: &str, children: Vec<Element>) -> Element {
         label: Some(label.to_string()),
         children,
         ..Element::new(Role::Listbox, key)
+    }
+}
+
+/// The two tabs, which are only drawn when there's room for them. The keys for them always work.
+fn tabs(app: &State) -> Element {
+    let children = TAB_TITLES.iter().enumerate().map(|(index, title)| Element {
+        label: Some((*title).to_string()),
+        selected: Some(index == app.tab_index),
+        pos: Some(index + 1),
+        size: Some(TAB_TITLES.len()),
+        actions: vec![ActionName::Click],
+        ..Element::new(Role::Tab, format!("{TAB}{index}"))
+    });
+    Element {
+        children: children.collect(),
+        ..Element::new(Role::TabList, "tabs")
     }
 }
 
@@ -242,7 +276,7 @@ fn inspector(
     let mut focus = "inspector".to_string();
     let mut children = Vec::new();
     if let Some(entry) = inspecting.or_else(|| results.get(app.results_state.selected())) {
-        let (position, lines) = browser.list_position();
+        let (position, _) = browser.list_position();
         children.push(text("command", describe(entry, now)));
         match browser.view {
             InspectorView::Stats => {
@@ -269,7 +303,15 @@ fn inspector(
                 children.push(list_box("runs", label, options.collect()));
             }
             InspectorView::Output => {
-                children.push(text("output", format!("Output, line {} of {lines}", position + 1)));
+                let (value, description) = browser.spoken_output();
+                children.push(Element {
+                    label: Some("Output".to_string()),
+                    value: Some(value),
+                    description,
+                    actions: vec![ActionName::ScrollUp, ActionName::ScrollDown],
+                    ..Element::new(Role::Document, OUTPUT)
+                });
+                focus = OUTPUT.to_string();
             }
         }
     } else {
@@ -397,6 +439,10 @@ mod tests {
     #[case("result a", ActionKind::Focus, Some(Request::Select(3)))]
     #[case("result gone", ActionKind::Click, None)]
     #[case(SEARCH, ActionKind::SetValue("git".to_string()), Some(Request::SetQuery("git".to_string())))]
+    #[case(SEARCH, ActionKind::SetSelection(Selection::caret(2)), Some(Request::SetCaret(2)))]
+    #[case(OUTPUT, ActionKind::ScrollDown, Some(Request::ScrollOutput(true)))]
+    #[case(RESULTS, ActionKind::ScrollDown, None)]
+    #[case("tab 1", ActionKind::Click, Some(Request::SelectTab(1)))]
     #[case("result a", ActionKind::SetValue("git".to_string()), None)]
     fn actions_become_requests(
         #[case] key: &str,
